@@ -17,50 +17,38 @@ export interface ModelCapabilities {
   resolutions?: Resolution[];
   supportsReferenceImages: boolean;
   maxReferenceImages: number;
-  supportsQuality?: boolean;
-  supportedQualities?: string[];
-  supportsNumberOfImages?: boolean;
-  maxImagesPerRequest?: number;
-  /** Provider-specific options a model declares. See `lib/modelOptions.ts`. */
+  /**
+   * Per-model options the model accepts, including quality and images per call. Build
+   * quality and images per call with `qualityOption`/`imagesPerCallOption`. See
+   * `lib/modelOptions.ts`.
+   */
   options?: ModelOptionSpecs;
   /** Edits endpoint accepts a transparent markup layer over the first image (no UI yet). */
   supportsMarkupEdits?: boolean;
 }
 
-/** Options a model declares in `capabilities.options`; sent as `GenerationParams.modelOptions`. */
-export type DeclaredModelOptionId =
+/**
+ * Every per-model option. `quality` and `numberOfImages` are sent as the request's own
+ * `quality`/`numberOfImages` fields; the rest go in `GenerationParams.modelOptions`.
+ */
+export type ModelOptionId =
+  | "quality"
+  | "numberOfImages"
   | "complexity"
   | "outputFormat"
   | "background"
   | "gifFrameCount"
   | "gifFrameDurationMs";
 
-/**
- * Every per-model option. `quality` and `numberOfImages` come from the model's existing
- * capability fields and are sent as the request's own `quality`/`numberOfImages`.
- */
-export type ModelOptionId = "quality" | "numberOfImages" | DeclaredModelOptionId;
-
 /** What a given model accepts for an option. Labels and behavior live in the option registry. */
 export type ModelOptionSpec =
   | { kind: "enum"; values: string[] }
   | { kind: "range"; min: number; max: number; step: number; default: number };
 
-export type ModelOptionSpecs = Partial<Record<DeclaredModelOptionId, ModelOptionSpec>>;
+export type ModelOptionSpecs = Partial<Record<ModelOptionId, ModelOptionSpec>>;
 
 /** Option values for one model. A missing key means the option's default. */
 export type ModelOptionValues = Partial<Record<ModelOptionId, string | number>>;
-
-export interface ModelDefinition {
-  id: string;
-  name: string;
-  provider: Provider;
-  apiKeyRequired: ApiKeyProvider;
-  capabilities: ModelCapabilities;
-  defaultAspectRatio: AspectRatio;
-  maxImagesPerRequest: number;
-  icon?: string;
-}
 
 // Model stored in settings (user-configurable)
 export interface StoredModel {
@@ -244,7 +232,11 @@ export interface PricingRule {
   metric: UsageMetric;
   units: number;
   usd: number;
-  when?: { resolutions?: Resolution[]; qualities?: string[] };
+  /** Applies only when the request matches: its resolution, and each listed option's value. */
+  when?: {
+    resolutions?: Resolution[];
+    options?: Partial<Record<ModelOptionId, Array<string | number>>>;
+  };
 }
 
 export interface ModelPricing {

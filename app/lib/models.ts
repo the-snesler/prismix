@@ -1,4 +1,10 @@
-import type { AspectRatio, Resolution, StoredModel } from "~/types";
+import type {
+  AspectRatio,
+  ModelCapabilities,
+  ModelOptionSpec,
+  Resolution,
+  StoredModel,
+} from "~/types";
 
 export const ASPECT_RATIOS: { value: AspectRatio; label: string; width: number; height: number }[] =
   [
@@ -20,6 +26,37 @@ export const RESOLUTIONS_LABELS: [string, Resolution][] = [
 
 export const QUALITIES = ["low", "medium", "high", "xhigh", "max"] as const;
 export type Quality = (typeof QUALITIES)[number];
+
+type EnumSpec = Extract<ModelOptionSpec, { kind: "enum" }>;
+type RangeSpec = Extract<ModelOptionSpec, { kind: "range" }>;
+
+/**
+ * `capabilities.options.quality` for these values: known qualities in `QUALITIES` order,
+ * then model-specific ones (e.g. "hd") in their own order. Undefined when there are none.
+ */
+export function qualityOption(values: readonly string[] | undefined): EnumSpec | undefined {
+  const rank = (value: string) => {
+    const index = (QUALITIES as readonly string[]).indexOf(value);
+    return index < 0 ? QUALITIES.length : index;
+  };
+  const ordered = [...new Set(values ?? [])]
+    .map((value, index) => ({ value, index }))
+    .sort((a, b) => rank(a.value) - rank(b.value) || a.index - b.index)
+    .map(({ value }) => value);
+  return ordered.length > 0 ? { kind: "enum", values: ordered } : undefined;
+}
+
+/** `capabilities.options.numberOfImages` for up to `max` images per call; none for 1. */
+export function imagesPerCallOption(max: number | undefined): RangeSpec | undefined {
+  const limit = Math.floor(max ?? 1);
+  return limit > 1 ? { kind: "range", min: 1, max: limit, step: 1, default: 1 } : undefined;
+}
+
+/** Most images one call can return (1 unless the model declares images per call). */
+export function getMaxImagesPerRequest(capabilities: ModelCapabilities): number {
+  const spec = capabilities.options?.numberOfImages;
+  return spec?.kind === "range" ? spec.max : 1;
+}
 
 export const AR_DIFF_THRESHOLD = 0.1;
 

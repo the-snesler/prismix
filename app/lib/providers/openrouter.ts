@@ -4,6 +4,7 @@ import { getPlatform } from "~/lib/platform";
 import { logger } from "~/lib/logging";
 import { toRateLimitError } from "~/lib/retry";
 import { base64ToBlob, blobToBase64 } from "~/lib/util";
+import { getMaxImagesPerRequest, imagesPerCallOption, qualityOption } from "~/lib/models";
 import type { ModelCapabilities, Resolution } from "~/types";
 import { normalizeModelId } from ".";
 import type { Provider, SearchResult, TextGenerationArgs } from "./types";
@@ -114,17 +115,18 @@ function imageCapabilities(model: CatalogModel): ModelCapabilities {
   );
   const supportsReferences =
     !!parameters.input_references && model.architecture.input_modalities.includes("image");
+  const quality = qualityOption(enumValues(parameters.quality));
+  const numberOfImages = imagesPerCallOption(maxCount(parameters.n));
   return {
     supportsAspectRatios: !!parameters.aspect_ratio,
     supportedAspectRatios: enumValues(parameters.aspect_ratio),
     supportsResolution: resolutions.length > 0,
     resolutions,
-    supportsQuality: !!parameters.quality,
-    supportedQualities: enumValues(parameters.quality),
     supportsReferenceImages: supportsReferences,
     maxReferenceImages: supportsReferences ? maxCount(parameters.input_references) : 0,
-    supportsNumberOfImages: maxCount(parameters.n) > 1,
-    maxImagesPerRequest: maxCount(parameters.n),
+    ...((quality || numberOfImages) && {
+      options: { ...(quality && { quality }), ...(numberOfImages && { numberOfImages }) },
+    }),
   };
 }
 
@@ -144,10 +146,9 @@ async function generateImage(params: GenerationParams, apiKey = ""): Promise<Gen
       `OpenRouter model ${model.id} accepts at most ${capabilities.maxReferenceImages} reference images`
     );
   }
-  if (params.numberOfImages > capabilities.maxImagesPerRequest!) {
-    throw new Error(
-      `OpenRouter model ${model.id} accepts at most ${capabilities.maxImagesPerRequest} images per request`
-    );
+  const maxImages = getMaxImagesPerRequest(capabilities);
+  if (params.numberOfImages > maxImages) {
+    throw new Error(`OpenRouter model ${model.id} accepts at most ${maxImages} images per request`);
   }
 
   const body = {
@@ -160,7 +161,7 @@ async function generateImage(params: GenerationParams, apiKey = ""): Promise<Gen
     ...(capabilities.supportsResolution && params.resolution
       ? { resolution: params.resolution }
       : {}),
-    ...(capabilities.supportsQuality && params.quality ? { quality: params.quality } : {}),
+    ...(capabilities.options?.quality && params.quality ? { quality: params.quality } : {}),
     ...(references.length
       ? {
           input_references: await Promise.all(

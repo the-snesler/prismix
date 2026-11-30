@@ -207,7 +207,6 @@ export function useEditorGeneration() {
           numberOfImages: slot.numberOfImages,
           referenceImageIds: allReferenceIds,
           parentGalleryItemIds,
-          capabilities: model?.capabilities,
           schemaMapping: model?.schemaMapping,
           missingKeyIsFinal: true,
         };

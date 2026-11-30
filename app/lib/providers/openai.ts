@@ -12,7 +12,11 @@ import {
   resolveLibraryModel,
   searchModelLibrary,
 } from "./modelLibrary";
-import { OPENAI_IMAGE_MODELS, TRANSPARENT_BACKGROUND_OPTIONS } from "./openaiModels";
+import {
+  GPT_IMAGE_OPTIONS,
+  OPENAI_IMAGE_MODELS,
+  TRANSPARENT_BACKGROUND_OPTIONS,
+} from "./openaiModels";
 import type { Provider, ResolvedImageModel, SearchResult, TextGenerationArgs } from "./types";
 import { inferName } from "../modelNames";
 import { normalizeModelId } from ".";
@@ -209,9 +213,6 @@ export function inferOpenAiImageCapabilities(modelId: string): ResolvedImageMode
       supportsResolution: false,
       supportsReferenceImages: false,
       maxReferenceImages: 1,
-      supportsQuality: false,
-      supportsNumberOfImages: false,
-      maxImagesPerRequest: 1,
     };
   }
 
@@ -226,10 +227,7 @@ export function inferOpenAiImageCapabilities(modelId: string): ResolvedImageMode
       supportsResolution: true,
       supportsReferenceImages: true,
       maxReferenceImages: 16,
-      supportsQuality: true,
-      supportedQualities: ["low", "medium", "high"],
-      supportsNumberOfImages: true,
-      maxImagesPerRequest: 10,
+      options: GPT_IMAGE_OPTIONS,
     };
   }
 
@@ -239,12 +237,8 @@ export function inferOpenAiImageCapabilities(modelId: string): ResolvedImageMode
     supportsResolution: false,
     supportsReferenceImages: true,
     maxReferenceImages: 16,
-    supportsQuality: true,
-    supportedQualities: ["low", "medium", "high"],
-    supportsNumberOfImages: true,
-    maxImagesPerRequest: 10,
     // gpt-image-1.5 accepts transparent backgrounds; plain gpt-image-2 doesn't (handled above).
-    options: TRANSPARENT_BACKGROUND_OPTIONS,
+    options: { ...GPT_IMAGE_OPTIONS, ...TRANSPARENT_BACKGROUND_OPTIONS },
   };
 }
 

@@ -422,7 +422,6 @@ export function CharacterEditView() {
             quality,
             numberOfImages: 1,
             referenceImages: usedReferences.map((r) => ({ id: r.id, blob: r.blob })),
-            capabilities: model.capabilities,
             schemaMapping: model.schemaMapping,
           },
           apiKey ?? undefined

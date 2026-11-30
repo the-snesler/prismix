@@ -8,6 +8,7 @@ import { dereferenceProperties, type OpenApiSchemaProperty } from "~/lib/openapi
 import { SCHEMA_MAPPING_SYSTEM } from "~/lib/prompts";
 import { toRateLimitError } from "~/lib/retry";
 import { blobToBase64 } from "~/lib/util";
+import { imagesPerCallOption, qualityOption } from "~/lib/models";
 import type { ModelCapabilities, SchemaMapping, StoredUpscaler } from "~/types";
 import { mergeSearchResults, resolveLibraryModel, searchModelLibrary } from "./modelLibrary";
 import { REPLICATE_IMAGE_MODELS } from "./replicateModels";
@@ -30,7 +31,6 @@ async function generateImage(
   );
 
   const mapping = params.schemaMapping;
-  const caps = params.capabilities;
 
   const input: Record<string, unknown> = {
     prompt: params.prompt,
@@ -47,11 +47,13 @@ async function generateImage(
     const resolutionKey = mapping?.resolutionKey ?? "resoluton";
     input[resolutionKey] = mapping?.resolution?.[params.resolution] ?? params.resolution;
   }
-  if (caps?.supportsQuality && params.quality) {
+  // Quality and images per call were resolved against the model's options, so they are
+  // only set when the model accepts them.
+  if (params.quality) {
     const qualityKey = mapping?.qualityKey ?? "quality";
     input[qualityKey] = params.quality;
   }
-  if (caps?.supportsNumberOfImages && params.numberOfImages > 1) {
+  if (params.numberOfImages > 1) {
     const numberOfImagesKey = mapping?.numberOfImagesKey ?? "number_of_images";
     input[numberOfImagesKey] = params.numberOfImages;
   }
@@ -286,7 +288,11 @@ interface ReplicateModelResponse {
 }
 
 interface HeuristicResult {
+  /** Everything but quality and images per call, which `mergeAnalysis` turns into options. */
   capabilities: ModelCapabilities;
+  /** Quality enum values, when a quality property was found. */
+  qualities?: string[];
+  maxImagesPerRequest?: number;
   detectedAspectRatioKey?: string;
   detectedQualityKey?: string;
   detectedNumberOfImagesKey?: string;
@@ -359,15 +365,13 @@ function inferCapabilitiesFromProperties(
     const prop = properties[key];
     return prop && prop.type === "string" && Array.isArray(prop.enum) && prop.enum.length > 0;
   });
-  const supportsQuality = !!detectedQualityKey;
-  const supportedQualities = detectedQualityKey ? properties[detectedQualityKey].enum : undefined;
+  const qualities = detectedQualityKey ? properties[detectedQualityKey].enum : undefined;
 
   const numberOfImagesKeys = ["number_of_images", "num_images", "n_images", "num_outputs"];
   const detectedNumberOfImagesKey = numberOfImagesKeys.find((key) => {
     const prop = properties[key];
     return prop && (prop.type === "integer" || prop.type === "number");
   });
-  const supportsNumberOfImages = !!detectedNumberOfImagesKey;
   const maxImagesPerRequest = detectedNumberOfImagesKey
     ? typeof properties[detectedNumberOfImagesKey].maximum === "number"
       ? properties[detectedNumberOfImagesKey].maximum
@@ -380,11 +384,9 @@ function inferCapabilitiesFromProperties(
       supportsResolution,
       supportsReferenceImages,
       maxReferenceImages,
-      supportsQuality,
-      ...(supportedQualities ? { supportedQualities } : {}),
-      supportsNumberOfImages,
-      ...(typeof maxImagesPerRequest === "number" ? { maxImagesPerRequest } : {}),
     },
+    qualities,
+    maxImagesPerRequest,
     detectedAspectRatioKey,
     detectedQualityKey,
     detectedNumberOfImagesKey,
@@ -507,12 +509,11 @@ function mergeAnalysis(
 
   // Quality: the analyzer may have named a non-default property key OR provided
   // an enum list. The heuristic may have found a default-named `quality` prop.
-  if (mapping.qualityKey && !capabilities.supportsQuality) {
+  let qualities = heuristic.qualities;
+  if (mapping.qualityKey && !qualities) {
     const prop = properties[mapping.qualityKey];
-    capabilities.supportsQuality = true;
-    if (!capabilities.supportedQualities && Array.isArray(prop?.enum)) {
-      capabilities.supportedQualities = prop.enum;
-    }
+    // Without an enum, assume the common scale.
+    qualities = Array.isArray(prop?.enum) ? prop.enum : ["low", "medium", "high"];
   } else if (
     heuristic.detectedQualityKey &&
     heuristic.detectedQualityKey !== "quality" &&
@@ -520,18 +521,16 @@ function mergeAnalysis(
   ) {
     mapping.qualityKey = heuristic.detectedQualityKey;
   }
-  if (analysis?.supportedQualities && analysis.supportedQualities.length > 0) {
-    capabilities.supportedQualities = analysis.supportedQualities;
+  if (qualities && analysis?.supportedQualities && analysis.supportedQualities.length > 0) {
+    qualities = analysis.supportedQualities;
   }
 
   // Batch: similar pattern.
-  if (mapping.numberOfImagesKey && !capabilities.supportsNumberOfImages) {
+  let maxImagesPerRequest = heuristic.maxImagesPerRequest;
+  if (mapping.numberOfImagesKey && maxImagesPerRequest === undefined) {
     const prop = properties[mapping.numberOfImagesKey];
-    capabilities.supportsNumberOfImages = true;
-    if (!capabilities.maxImagesPerRequest) {
-      capabilities.maxImagesPerRequest =
-        typeof prop?.maximum === "number" ? prop.maximum : (analysis?.maxImagesPerRequest ?? 4);
-    }
+    maxImagesPerRequest =
+      typeof prop?.maximum === "number" ? prop.maximum : (analysis?.maxImagesPerRequest ?? 4);
   } else if (
     heuristic.detectedNumberOfImagesKey &&
     heuristic.detectedNumberOfImagesKey !== "number_of_images" &&
@@ -539,8 +538,18 @@ function mergeAnalysis(
   ) {
     mapping.numberOfImagesKey = heuristic.detectedNumberOfImagesKey;
   }
-  if (typeof analysis?.maxImagesPerRequest === "number") {
-    capabilities.maxImagesPerRequest = analysis.maxImagesPerRequest;
+  if (maxImagesPerRequest !== undefined && typeof analysis?.maxImagesPerRequest === "number") {
+    maxImagesPerRequest = analysis.maxImagesPerRequest;
+  }
+
+  const quality = qualityOption(qualities);
+  const numberOfImages = imagesPerCallOption(maxImagesPerRequest);
+  if (quality || numberOfImages) {
+    capabilities.options = {
+      ...capabilities.options,
+      ...(quality && { quality }),
+      ...(numberOfImages && { numberOfImages }),
+    };
   }
 
   const schemaMapping = Object.keys(mapping).length > 0 ? mapping : undefined;

@@ -123,7 +123,6 @@ async function executeTask(
       numberOfImages: task.numberOfImages,
       referenceImages: references,
       itemIds: task.itemIds,
-      capabilities: task.capabilities,
       schemaMapping: task.schemaMapping,
     },
     apiKey

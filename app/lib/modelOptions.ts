@@ -1,5 +1,4 @@
 import type {
-  DeclaredModelOptionId,
   ModelOptionId,
   ModelOptionSpec,
   ModelOptionValues,
@@ -7,17 +6,17 @@ import type {
   StoredModel,
   StoredStyle,
 } from "~/types";
-import { QUALITIES, getStrictReferenceImageLimit } from "./models";
+import { getStrictReferenceImageLimit } from "./models";
 import { countKeptReferences } from "./referencePrecedence";
 
 /**
  * Per-model generation options.
  *
- * Each selected model that supports any of these gets its own sidebar section. Most
- * options are declared by the model in `capabilities.options[id]`; `quality` and
- * `numberOfImages` are derived from the model's existing capability fields. This registry
- * owns everything else: labels, control type, cost relevance, and how options depend on
- * each other and on the rest of the request.
+ * Each selected model that supports any of these gets its own sidebar section. A model
+ * declares what it accepts in `capabilities.options[id]` (for quality and images per call,
+ * built with `qualityOption`/`imagesPerCallOption` from `./models`). This registry owns
+ * everything else: labels, control type, cost relevance, and how options depend on each
+ * other and on the rest of the request.
  *
  * Raw values (what the user picked, per model) are never sent directly. They go through
  * `resolveModelOptions` (or `resolveModelSettings`), which drops unsupported, hidden and
@@ -58,9 +57,8 @@ interface BaseOptionDefinition {
   id: ModelOptionId;
   label: string;
   /**
-   * Include this option when matching past generations for cost estimates. Options with
-   * `requestField` are stored outside `modelOptions` and priced by their own field
-   * (`GenerationCostPreview` ranks quality separately).
+   * Changes what a generation costs, directly or through usage (e.g. more output tokens).
+   * Cost estimates only match past generations with the same values for these.
    */
   affectsCost: boolean;
   /**
@@ -68,8 +66,6 @@ interface BaseOptionDefinition {
    * `modelOptions`. See `resolveModelSettings`.
    */
   requestField?: boolean;
-  /** What this model accepts. Defaults to `capabilities.options[id]`. */
-  getSpec?: (model: StoredModel) => ModelOptionSpec | undefined;
   /** Only shown/sent when this returns true for the model's other resolved values. */
   visibleWhen?: (values: ModelOptionValues) => boolean;
   /** Non-null when the option can't be used for this request; the UI shows the reason. */
@@ -105,18 +101,6 @@ const isGif = (values: ModelOptionValues) => values.outputFormat === "gif";
 const isRaster = (values: ModelOptionValues) =>
   values.outputFormat !== "svg" && values.outputFormat !== "gif";
 
-/** Known qualities in `QUALITIES` order, then any model-specific values in their own order. */
-function orderQualities(values: string[]): string[] {
-  const rank = (value: string) => {
-    const index = (QUALITIES as readonly string[]).indexOf(value);
-    return index < 0 ? QUALITIES.length : index;
-  };
-  return values
-    .map((value, index) => ({ value, index }))
-    .sort((a, b) => rank(a.value) - rank(b.value) || a.index - b.index)
-    .map(({ value }) => value);
-}
-
 /** Display order. Visibility is resolved separately, so dependencies can come later. */
 export const MODEL_OPTION_DEFINITIONS: readonly ModelOptionDefinition[] = [
   {
@@ -127,11 +111,6 @@ export const MODEL_OPTION_DEFINITIONS: readonly ModelOptionDefinition[] = [
     affectsCost: true,
     requestField: true,
     valueLabels: { low: "Low", medium: "Medium", high: "High", xhigh: "XHigh", max: "Max" },
-    getSpec: ({ capabilities }) => {
-      if (!capabilities.supportsQuality) return undefined;
-      const values = orderQualities(capabilities.supportedQualities ?? ["low", "medium", "high"]);
-      return values.length > 0 ? { kind: "enum", values } : undefined;
-    },
   },
   {
     id: "numberOfImages",
@@ -143,12 +122,6 @@ export const MODEL_OPTION_DEFINITIONS: readonly ModelOptionDefinition[] = [
     requestField: true,
     quietAtDefault: true,
     formatValue: (value) => `${value} / call`,
-    getSpec: ({ capabilities }) => {
-      const max = capabilities.maxImagesPerRequest ?? 1;
-      return capabilities.supportsNumberOfImages && max > 1
-        ? { kind: "range", min: 1, max, step: 1, default: 1 }
-        : undefined;
-    },
     // The API requires n = 1 for SVG.
     visibleWhen: (values) => values.outputFormat !== "svg",
   },
@@ -157,8 +130,8 @@ export const MODEL_OPTION_DEFINITIONS: readonly ModelOptionDefinition[] = [
     kind: "enum",
     control: "stepped",
     label: "Complexity",
-    // OpenAI: "Adjusting complexity has no separate fee."
-    affectsCost: false,
+    // No separate fee, but higher complexity spends more output tokens.
+    affectsCost: true,
     valueLabels: { low: "Low", medium: "Medium", high: "High" },
   },
   {
@@ -215,9 +188,7 @@ function specFor(
   model: StoredModel,
   definition: ModelOptionDefinition
 ): ModelOptionSpec | undefined {
-  const spec = definition.getSpec
-    ? definition.getSpec(model)
-    : model.capabilities.options?.[definition.id as DeclaredModelOptionId];
+  const spec = model.capabilities.options?.[definition.id];
   return spec?.kind === definition.kind ? spec : undefined;
 }
 
@@ -377,10 +348,33 @@ export function hasModelOptions(model: StoredModel): boolean {
   return MODEL_OPTION_DEFINITIONS.some((definition) => specFor(model, definition));
 }
 
+/** Distance between two values of one cost-affecting option, from 0 (same) to 1. */
+function optionCostDistance(
+  definition: ModelOptionDefinition,
+  spec: ModelOptionSpec | undefined,
+  a: string | number | undefined,
+  b: string | number | undefined
+): number {
+  if (a === b) return 0;
+  // An unknown or API-default value is as far as values get from a specific one.
+  if (a === undefined || b === undefined) return 1;
+  if (spec?.kind === "range" && typeof a === "number" && typeof b === "number") {
+    return Math.min(1, Math.abs(a - b) / Math.max(1, spec.max - spec.min));
+  }
+  // Stepped enums (quality, complexity) are ordered: neighbours are closer.
+  if (spec?.kind === "enum" && definition.kind === "enum" && definition.control === "stepped") {
+    const ai = spec.values.indexOf(String(a));
+    const bi = spec.values.indexOf(String(b));
+    if (ai >= 0 && bi >= 0) return Math.abs(ai - bi) / Math.max(1, spec.values.length - 1);
+  }
+  return 1;
+}
+
 /**
- * Distance between a past generation's `modelOptions` and the requested ones, over
- * options with `affectsCost` (excluding `requestField` options, which callers rank
- * themselves). 0 = same cost-relevant settings; each differing option adds up to 1.
+ * Distance between a past generation's options and the requested ones, over every option
+ * with `affectsCost` (quality included). Both sides are full option values, so pass saved
+ * records through `modelOptionsFromSaved`. 0 = same cost-relevant settings; each differing
+ * option adds up to 1.
  */
 export function modelOptionsCostDistance(
   model: StoredModel | undefined,
@@ -389,18 +383,15 @@ export function modelOptionsCostDistance(
 ): number {
   let distance = 0;
   for (const definition of MODEL_OPTION_DEFINITIONS) {
-    if (!definition.affectsCost || definition.requestField) continue;
+    if (!definition.affectsCost) continue;
     const fallback = definition.kind === "enum" ? definition.defaultValue : undefined;
-    const a = actual?.[definition.id] ?? fallback;
-    const b = requested[definition.id] ?? fallback;
-    if (a === b) continue;
-
     const spec = model ? specFor(model, definition) : undefined;
-    if (spec?.kind === "range" && typeof a === "number" && typeof b === "number") {
-      distance += Math.abs(a - b) / Math.max(1, spec.max - spec.min);
-    } else {
-      distance += 1;
-    }
+    distance += optionCostDistance(
+      definition,
+      spec,
+      actual?.[definition.id] ?? fallback,
+      requested[definition.id] ?? fallback
+    );
   }
   return distance;
 }
@@ -408,8 +399,8 @@ export function modelOptionsCostDistance(
 /**
  * Human-readable values, e.g. ["High quality", "GIF", "9 frames"].
  *
- * With `costOnly`, only `modelOptions` entries with `affectsCost` are described, and
- * options `model` supports that have a named default (e.g. "Standard") are spelled out
+ * With `costOnly`, only options with `affectsCost` are described, and options `model`
+ * supports that are left at their default are spelled out ("Standard", "Default quality")
  * so cost comparisons are explicit.
  */
 export function describeModelOptions(
@@ -418,10 +409,14 @@ export function describeModelOptions(
 ): string[] {
   const parts: string[] = [];
   for (const definition of MODEL_OPTION_DEFINITIONS) {
-    if (costOnly && (!definition.affectsCost || definition.requestField)) continue;
+    if (costOnly && !definition.affectsCost) continue;
     const spec = model ? specFor(model, definition) : undefined;
     let value = values?.[definition.id];
     if (value === undefined && costOnly && definition.kind === "enum" && spec) {
+      if (definition.defaultValue === undefined) {
+        parts.push(`Default ${definition.label.toLowerCase()}`);
+        continue;
+      }
       value = definition.defaultValue;
     }
     if (value === undefined) continue;

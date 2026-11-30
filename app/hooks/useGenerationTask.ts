@@ -57,7 +57,6 @@ export function useGenerationTask() {
         modelOptions: item.modelOptions,
         numberOfImages: 1,
         referenceImageIds: item.referenceImageIds,
-        capabilities: model.capabilities,
         schemaMapping: model.schemaMapping,
       };
 

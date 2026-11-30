@@ -50,9 +50,6 @@ export function resolveLibraryModel<T extends ImageModelDefinition>(
       ...(model.capabilities.resolutions && {
         resolutions: [...model.capabilities.resolutions],
       }),
-      ...(model.capabilities.supportedQualities && {
-        supportedQualities: [...model.capabilities.supportedQualities],
-      }),
       ...(model.capabilities.options && {
         options: structuredClone(model.capabilities.options),
       }),

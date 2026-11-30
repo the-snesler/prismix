@@ -4,15 +4,11 @@ import NumberFlow from "@number-flow/react";
 import { Tooltip } from "~/components/ui/Tooltip";
 import { getImageStatRecords } from "~/lib/db";
 import { getOpenAIImagePixelCount } from "~/lib/openaiImageSize";
-import {
-  aspectRatioDistance,
-  doesModelSupportAspectRatio,
-  QUALITIES,
-  RESOLUTIONS_LABELS,
-} from "~/lib/models";
+import { aspectRatioDistance, doesModelSupportAspectRatio, RESOLUTIONS_LABELS } from "~/lib/models";
 import {
   describeModelOptions,
   modelOptionsCostDistance,
+  modelOptionsFromSaved,
   toModelSettings,
 } from "~/lib/modelOptions";
 import { type ImageStatRecord } from "~/lib/stats";
@@ -105,11 +101,8 @@ export function GenerationCostPreview({
             model && aspectRatio && doesModelSupportAspectRatio(model, aspectRatio)
               ? aspectRatio
               : null;
-          const {
-            quality: taskQuality,
-            numberOfImages: perCallImages,
-            modelOptions: taskOptions,
-          } = toModelSettings(modelOptions[modelId]);
+          const taskOptions = modelOptions[modelId] ?? {};
+          const { numberOfImages: perCallImages } = toModelSettings(taskOptions);
           const outputs = count * perCallImages;
           const candidates = (records ?? []).filter(
             (r) =>
@@ -121,24 +114,22 @@ export function GenerationCostPreview({
           const scored = candidates.map((record) => ({
             record,
             distance: [
-              modelOptionsCostDistance(model, record.modelOptions, taskOptions),
+              modelOptionsCostDistance(model, modelOptionsFromSaved(record), taskOptions),
               parameterDistance(
                 record.resolution,
                 taskResolution,
                 RESOLUTIONS_LABELS.map(([, value]) => value)
               ),
-              parameterDistance(record.quality, taskQuality, QUALITIES),
               costAspectRatioDistance(model, record, taskAspectRatio, taskResolution),
             ],
           }));
-          // Cost-affecting model options (e.g. GIF vs still) win over resolution; resolution
-          // wins over quality; quality wins over aspect ratio, regardless of distance.
+          // Cost-affecting model options (quality, complexity, GIF vs still, ...) win over
+          // resolution; resolution wins over aspect ratio, regardless of distance.
           scored.sort(
             (a, b) =>
               a.distance[0] - b.distance[0] ||
               a.distance[1] - b.distance[1] ||
-              a.distance[2] - b.distance[2] ||
-              a.distance[3] - b.distance[3]
+              a.distance[2] - b.distance[2]
           );
           const closest = scored[0]?.distance;
           const matches = scored
@@ -151,9 +142,8 @@ export function GenerationCostPreview({
           for (const record of matches) {
             const setting = [
               record.resolution ?? "default resolution",
-              record.quality ?? "default quality",
               record.aspectRatio ?? "auto aspect ratio",
-              ...describeModelOptions(record.modelOptions, { costOnly: true, model }),
+              ...describeModelOptions(modelOptionsFromSaved(record), { costOnly: true, model }),
             ].join(" + ");
             matchedSettings.set(setting, (matchedSettings.get(setting) ?? 0) + 1);
           }
@@ -186,9 +176,9 @@ export function GenerationCostPreview({
       content={
         <div className="space-y-2">
           <p>
-            Estimated cost based only on past generations with the same model, and similar output
-            options, resolution, quality, and aspect ratio. Excludes rewriting, variation, and
-            reference costs. Actual cost may vary.
+            Estimated cost based only on past generations with the same model, and similar model
+            options (such as quality and complexity), resolution, and aspect ratio. Excludes
+            rewriting, variation, and reference costs. Actual cost may vary.
           </p>
           {estimates.map((e) => (
             <div key={e.modelId}>

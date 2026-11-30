@@ -251,7 +251,6 @@ export function useImageGeneration() {
           numberOfImages: slot.numberOfImages,
           referenceImageIds,
           parentGalleryItemIds,
-          capabilities: model?.capabilities,
           schemaMapping: model?.schemaMapping,
           styleId: selectedStyle?.id,
           manualReferenceImageIds: referenceImages.map((r) => r.id),

@@ -8,6 +8,7 @@ import {
   BUILT_IN_UPSCALERS,
   getLibraryCapabilities,
   mergeWithBuiltInModels,
+  migrateLegacyCapabilities,
   mergeWithBuiltInTextModels,
   mergeWithBuiltInUpscalers,
 } from "~/lib/builtInModels";
@@ -446,7 +447,7 @@ export const useSettingsStore = create<SettingsState>()(
     }),
     {
       name: "studio-settings",
-      version: 27,
+      version: 28,
       // Server builds keep settings on the server (async; see the hydration gate in
       // routes/home.tsx). Otherwise localStorage, zustand's default.
       storage: createJSONStorage(() =>
@@ -594,6 +595,18 @@ export const useSettingsStore = create<SettingsState>()(
                 },
               };
             }),
+          };
+        }
+
+        if (version < 28) {
+          // Quality and images per call moved from their own capability fields into
+          // `capabilities.options`. Built-ins are refreshed by mergeWithBuiltInModels.
+          state = {
+            ...state,
+            models: state.models?.map((model) => ({
+              ...model,
+              capabilities: migrateLegacyCapabilities(model.capabilities),
+            })),
           };
         }
 

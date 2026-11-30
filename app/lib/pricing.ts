@@ -1,4 +1,12 @@
-import type { GenerationCostEstimate, GenerationUsage, ModelPricing, Provider } from "~/types";
+import type {
+  GenerationCostEstimate,
+  GenerationUsage,
+  ModelOptionId,
+  ModelOptionValues,
+  ModelPricing,
+  Provider,
+} from "~/types";
+import { modelOptionsFromSaved } from "~/lib/modelOptions";
 import { findLibraryModel, type ImageModelDefinition } from "~/lib/providers/modelLibrary";
 import { GOOGLE_IMAGE_MODELS } from "~/lib/providers/googleModels";
 import { OPENAI_IMAGE_MODELS } from "~/lib/providers/openaiModels";
@@ -97,22 +105,23 @@ export async function resolveModelPricing(
 export function estimateGenerationCost(
   pricing: ModelPricing | undefined,
   usage: GenerationUsage | undefined,
-  context: { resolution: string | null; quality: string | null }
+  context: { resolution: string | null; quality: string | null; modelOptions?: ModelOptionValues }
 ): GenerationCostEstimate | undefined {
   if (!pricing || !usage) return undefined;
   const divisor =
     usage.allocationDivisor && usage.allocationDivisor > 0 ? usage.allocationDivisor : 1;
+  const options = modelOptionsFromSaved(context);
   const breakdown = pricing.rules.flatMap((rule) => {
     if (
       rule.when?.resolutions &&
       (!context.resolution || !rule.when.resolutions.includes(context.resolution as never))
     )
       return [];
-    if (
-      rule.when?.qualities &&
-      (!context.quality || !rule.when.qualities.includes(context.quality))
-    )
-      return [];
+    const unmatched = Object.entries(rule.when?.options ?? {}).some(([id, values]) => {
+      const value = options[id as ModelOptionId];
+      return value === undefined || !values?.includes(value);
+    });
+    if (unmatched) return [];
     const amount = usage.metrics[rule.metric];
     if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0) return [];
     return [
