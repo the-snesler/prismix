@@ -104,7 +104,7 @@ Besides the browser-only build (Cloudflare, the default), the app can be built f
 
 ### Zustand Stores
 
-1. **`settingsStore`** - Persisted to localStorage (`studio-settings`, current version 27)
+1. **`settingsStore`** - Persisted to localStorage (`studio-settings`, current version 28)
    - `apiKeys`: `{ google, replicate, openai }` — provider API keys
    - `models: StoredModel[]` — built-in + user-added Replicate models (ordered)
    - `textModels: StoredTextModel[]` — list of LLMs; exactly one has `enabled: true`
@@ -182,6 +182,7 @@ interface StoredModel {
     resolutions?: Resolution[];
     supportsReferenceImages: boolean;
     maxReferenceImages: number;
+    options?: ModelOptionSpecs; // quality, images per call, provider options (see Model Options)
   };
   icon?: string;
 }
@@ -204,9 +205,9 @@ Key helpers in `lib/models.ts`:
 
 Settings that only some models accept (quality, images per call, GPT Image 2.6 `complexity`, SVG/GIF output, transparent background) are **model options**, chosen per model, not shared generation fields. Aspect ratio and resolution stay shared.
 
-- A model opts in with `capabilities.options[id]`: an enum (`values`) or a range (`min`/`max`/`step`/`default`). `quality` and `numberOfImages` instead derive their spec (`getSpec`) from `supportsQuality`/`supportedQualities` and `supportsNumberOfImages`/`maxImagesPerRequest`, and have `requestField: true`: `resolveModelSettings`/`toModelSettings` lift them into the task's own `quality`/`numberOfImages` fields, and only the rest goes in `modelOptions`. Saved records keep that shape.
+- A model opts in with `capabilities.options[id]`: an enum (`values`) or a range (`min`/`max`/`step`/`default`). This is the only place a model declares options, quality and images per call included; build those two with `qualityOption(values)` / `imagesPerCallOption(max)` from `lib/models.ts` (which also has `getMaxImagesPerRequest`). `quality` and `numberOfImages` have `requestField: true`: `resolveModelSettings`/`toModelSettings` lift them into the task's own `quality`/`numberOfImages` fields, and only the rest goes in `modelOptions`. Saved records keep that shape; `modelOptionsFromSaved` merges them back.
 - `lib/modelOptions.ts` → `MODEL_OPTION_DEFINITIONS` owns the label, control (`stepped` slider with a Default stop, `segmented` buttons, `slider`, `toggle` switch whose on value is the spec's only value), `affectsCost`, `visibleWhen` (e.g. GIF frame controls only show for GIF), and `unavailableReason` (e.g. SVG/GIF need no references, since those go through the edits endpoint).
-- Raw picks live per model in `generationStore.currentModelOptions`. Always run them through `resolveModelOptions` (or `useDraftModelOptions`) before use. Resolved values are what get sent (`GenerationParams.modelOptions`), saved (`modelOptions` on gallery items/records), hashed (signature), and compared for pricing (only options with `affectsCost`).
+- Raw picks live per model in `generationStore.currentModelOptions`. Always run them through `resolveModelOptions` (or `useDraftModelOptions`) before use. Resolved values are what get sent (`GenerationParams.modelOptions`), saved (`modelOptions` on gallery items/records), hashed (signature), and compared for pricing (only options with `affectsCost`, quality and complexity included: `modelOptionsCostDistance` drives `GenerationCostPreview`, and `PricingRule.when.options` lets a usage-based rule apply only for given option values). Providers can trust resolved values; an option the model doesn't declare is never set.
 - Visibility (`visibleWhen`, e.g. images per call is hidden for SVG) is resolved after values, so an option may depend on one listed after it.
 - The gallery and editor sidebars render one collapsible section per selected model with options, titled with the model name (`components/sidebar/ModelOptionsSections.tsx`, `editing` in the editor), using the shared controls in `OptionControls.tsx`. Tests: `lib/modelOptions.test.ts`.
 - To add an option: add its ID to `ModelOptionId`, add a definition to the registry, declare it on the models that support it, and send it in the provider.

@@ -1,4 +1,5 @@
 import type { ModelCapabilities, StoredModel, StoredTextModel, StoredUpscaler } from "~/types";
+import { imagesPerCallOption, qualityOption } from "./models";
 import { GOOGLE_IMAGE_MODELS } from "./providers/googleModels";
 import { resolveLibraryModel } from "./providers/modelLibrary";
 import { OPENAI_IMAGE_MODELS } from "./providers/openaiModels";
@@ -43,6 +44,51 @@ export const BUILT_IN_MODELS: StoredModel[] = DEFAULT_IMAGE_MODEL_IDS.map((id) =
 export function getLibraryCapabilities(id: string): ModelCapabilities | undefined {
   const definition = IMAGE_MODEL_LIBRARY.find((model) => `${model.provider}/${model.id}` === id);
   return definition && resolveLibraryModel([definition], definition.id)?.capabilities;
+}
+
+/** Capability fields from before quality and images per call moved into `options` (settings v28). */
+interface LegacyCapabilityFields {
+  supportsQuality?: boolean;
+  supportedQualities?: string[];
+  supportsNumberOfImages?: boolean;
+  maxImagesPerRequest?: number;
+}
+
+/**
+ * Move legacy `supportsQuality`/`supportedQualities` and `supportsNumberOfImages`/
+ * `maxImagesPerRequest` into `options.quality` and `options.numberOfImages`. Options the
+ * model already declares win. Capabilities without legacy fields come back unchanged.
+ */
+export function migrateLegacyCapabilities(
+  capabilities: ModelCapabilities & LegacyCapabilityFields
+): ModelCapabilities {
+  const {
+    supportsQuality,
+    supportedQualities,
+    supportsNumberOfImages,
+    maxImagesPerRequest,
+    ...rest
+  } = capabilities;
+  const hadLegacy =
+    supportsQuality !== undefined ||
+    supportedQualities !== undefined ||
+    supportsNumberOfImages !== undefined ||
+    maxImagesPerRequest !== undefined;
+  if (!hadLegacy) return capabilities;
+
+  // Quality without a value list meant the common low/medium/high scale.
+  const quality = supportsQuality
+    ? qualityOption(supportedQualities ?? ["low", "medium", "high"])
+    : undefined;
+  const numberOfImages = supportsNumberOfImages
+    ? imagesPerCallOption(maxImagesPerRequest)
+    : undefined;
+  const options = {
+    ...(quality && { quality }),
+    ...(numberOfImages && { numberOfImages }),
+    ...rest.options,
+  };
+  return { ...rest, ...(Object.keys(options).length > 0 && { options }) };
 }
 
 export function mergeWithBuiltInModels(models?: StoredModel[]): StoredModel[] {

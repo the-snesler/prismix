@@ -5,6 +5,17 @@ export interface OpenAIImageModelConfig {
   sizeMode: "fixed" | "arbitrary";
 }
 
+/** Quality and images per call for GPT Image models (1.5, 2); 2.5 and later add more qualities. */
+export const GPT_IMAGE_OPTIONS = {
+  quality: { kind: "enum", values: ["low", "medium", "high"] },
+  numberOfImages: { kind: "range", min: 1, max: 10, step: 1, default: 1 },
+} satisfies ModelOptionSpecs;
+
+const GPT_IMAGE_2_5_OPTIONS = {
+  ...GPT_IMAGE_OPTIONS,
+  quality: { kind: "enum", values: ["low", "medium", "high", "xhigh", "max"] },
+} satisfies ModelOptionSpecs;
+
 /**
  * `background: "transparent"`, on generations and edits. Accepted by GPT Image 1.5, 2.5 and
  * 2.6; plain `gpt-image-2` rejects it ("Transparent background is not supported for this model").
@@ -15,6 +26,7 @@ export const TRANSPARENT_BACKGROUND_OPTIONS = {
 
 // https://developers.openai.com/api/docs/guides/image-generation (GPT Image 2.6 section)
 const GPT_IMAGE_2_6_OPTIONS = {
+  ...GPT_IMAGE_2_5_OPTIONS,
   complexity: { kind: "enum", values: ["low", "medium", "high"] },
   outputFormat: { kind: "enum", values: ["standard", "svg", "gif"] },
   ...TRANSPARENT_BACKGROUND_OPTIONS,
@@ -36,10 +48,6 @@ export const OPENAI_IMAGE_MODELS = [
       supportsResolution: true,
       supportsReferenceImages: true,
       maxReferenceImages: 16,
-      supportsQuality: true,
-      supportedQualities: ["low", "medium", "high", "xhigh", "max"],
-      supportsNumberOfImages: true,
-      maxImagesPerRequest: 10,
       supportsMarkupEdits: true,
       options: GPT_IMAGE_2_6_OPTIONS,
     },
@@ -71,10 +79,6 @@ export const OPENAI_IMAGE_MODELS = [
       supportsResolution: true,
       supportsReferenceImages: true,
       maxReferenceImages: 16,
-      supportsQuality: true,
-      supportedQualities: ["low", "medium", "high", "xhigh", "max"],
-      supportsNumberOfImages: true,
-      maxImagesPerRequest: 10,
       supportsMarkupEdits: true,
       options: GPT_IMAGE_2_6_OPTIONS,
     },
@@ -106,12 +110,8 @@ export const OPENAI_IMAGE_MODELS = [
       supportsResolution: true,
       supportsReferenceImages: true,
       maxReferenceImages: 16,
-      supportsQuality: true,
-      supportedQualities: ["low", "medium", "high", "xhigh", "max"],
-      supportsNumberOfImages: true,
-      maxImagesPerRequest: 10,
       supportsMarkupEdits: true,
-      options: TRANSPARENT_BACKGROUND_OPTIONS,
+      options: { ...GPT_IMAGE_2_5_OPTIONS, ...TRANSPARENT_BACKGROUND_OPTIONS },
     },
     config: { sizeMode: "arbitrary" },
     pricing: {
@@ -141,12 +141,8 @@ export const OPENAI_IMAGE_MODELS = [
       supportsResolution: true,
       supportsReferenceImages: true,
       maxReferenceImages: 16,
-      supportsQuality: true,
-      supportedQualities: ["low", "medium", "high", "xhigh", "max"],
-      supportsNumberOfImages: true,
-      maxImagesPerRequest: 10,
       supportsMarkupEdits: true,
-      options: TRANSPARENT_BACKGROUND_OPTIONS,
+      options: { ...GPT_IMAGE_2_5_OPTIONS, ...TRANSPARENT_BACKGROUND_OPTIONS },
     },
     config: { sizeMode: "arbitrary" },
     pricing: {

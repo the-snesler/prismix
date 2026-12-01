@@ -2,7 +2,6 @@ import type {
   AspectRatio,
   GenerationCostEstimate,
   GenerationUsage,
-  ModelCapabilities,
   ModelOptionValues,
   Provider as ProviderId,
   Resolution,
@@ -33,8 +32,6 @@ export interface GenerationParams {
   numberOfImages: number;
   referenceImages: Array<{ id: string; blob: Blob }>;
   itemIds?: string[];
-  /** The model's capabilities (`StoredModel.capabilities`), so providers never read the settings store. */
-  capabilities?: ModelCapabilities;
   /** Parameter translation for non-standard Replicate models (`StoredModel.schemaMapping`). */
   schemaMapping?: SchemaMapping;
 }

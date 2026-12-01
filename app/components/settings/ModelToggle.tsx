@@ -16,7 +16,11 @@ import { Tooltip } from "~/components/ui/Tooltip";
 import { Switch } from "~/components/ui/Switch";
 import { AspectRatioPreview } from "~/components/ui/AspectRatioPreview";
 import { getProvider, normalizeModelId, providerRequiresApiKey, PROVIDERS } from "~/lib/providers";
-import { getSupportedAspectRatiosForModel, parseAspectRatio } from "~/lib/models";
+import {
+  getMaxImagesPerRequest,
+  getSupportedAspectRatiosForModel,
+  parseAspectRatio,
+} from "~/lib/models";
 
 function CapabilityBadge({
   icon: Icon,
@@ -175,7 +179,7 @@ export default function ModelToggleItem({
           <CapabilityBadge
             icon={Sparkles}
             label="Quality"
-            enabled={Boolean(capabilities.supportsQuality)}
+            enabled={Boolean(capabilities.options?.quality)}
           />
           <CapabilityBadge
             icon={Image}
@@ -184,8 +188,8 @@ export default function ModelToggleItem({
           />
           <CapabilityBadge
             icon={GalleryHorizontalEnd}
-            label={`Batch generation (max ${capabilities.maxImagesPerRequest})`}
-            enabled={Boolean(capabilities.supportsNumberOfImages)}
+            label={`Batch generation (max ${getMaxImagesPerRequest(capabilities)})`}
+            enabled={getMaxImagesPerRequest(capabilities) > 1}
           />
         </div>
       </div>

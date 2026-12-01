@@ -1,7 +1,6 @@
 import type {
   AspectRatio,
   ImageRecord,
-  ModelCapabilities,
   ModelOptionValues,
   Provider,
   Resolution,
@@ -40,8 +39,7 @@ export interface ImageGenerationTask extends BaseTask {
   /** Resolved model-specific options (see `lib/modelOptions.ts`). */
   modelOptions?: ModelOptionValues;
   numberOfImages: number;
-  /** Snapshot of the model's capabilities and schema mapping at submit time. */
-  capabilities?: ModelCapabilities;
+  /** Snapshot of the model's schema mapping at submit time. */
   schemaMapping?: SchemaMapping;
   characterIds?: string[];
   /** Only set when the style still exists. */

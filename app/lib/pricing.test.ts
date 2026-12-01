@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { ModelPricing } from "~/types";
 import { estimateGenerationCost, resolveModelPricing } from "./pricing";
 
 describe("resolveModelPricing", () => {
@@ -26,5 +27,33 @@ describe("estimateGenerationCost", () => {
       { resolution: "2K", quality: null }
     );
     expect(estimate?.usd).toBeCloseTo((1029 * 2 + 243 * 12 + 1120 * 120) / 1_000_000, 10);
+  });
+
+  it("applies rules conditioned on model options, including quality", () => {
+    const pricing: ModelPricing = {
+      currency: "USD",
+      source: { kind: "model-library", url: "", fetchedAt: 0 },
+      rules: [
+        { metric: "outputImages", units: 1, usd: 0.1 },
+        { metric: "outputImages", units: 1, usd: 0.2, when: { options: { quality: ["high"] } } },
+        {
+          metric: "outputImages",
+          units: 1,
+          usd: 0.05,
+          when: { options: { complexity: ["high"] } },
+        },
+      ],
+    };
+    const usage = { metrics: { outputImages: 1 } };
+    const usd = (context: Parameters<typeof estimateGenerationCost>[2]) =>
+      estimateGenerationCost(pricing, usage, context)?.usd;
+    expect(usd({ resolution: null, quality: null })).toBeCloseTo(0.1);
+    expect(usd({ resolution: null, quality: "high" })).toBeCloseTo(0.3);
+    expect(
+      usd({ resolution: null, quality: "high", modelOptions: { complexity: "high" } })
+    ).toBeCloseTo(0.35);
+    expect(
+      usd({ resolution: null, quality: null, modelOptions: { complexity: "low" } })
+    ).toBeCloseTo(0.1);
   });
 });
