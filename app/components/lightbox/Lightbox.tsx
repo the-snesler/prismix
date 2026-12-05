@@ -16,6 +16,7 @@ import {
   User,
   Info,
   Palette,
+  LoaderCircle,
 } from "lucide-react";
 import { Select } from "@base-ui/react/select";
 import { useLocation, useNavigate } from "react-router";
@@ -74,6 +75,8 @@ export function Lightbox() {
   const [copyRawSuccess, setCopyRawSuccess] = useState(false);
   const imageSrc = galleryImage?.originalUrl ?? referenceImage?.url ?? "";
   const thumbnailSrc = galleryImage?.thumbnailUrl ?? imageSrc;
+  const [loadedSrc, setLoadedSrc] = useState("");
+  const originalLoaded = loadedSrc === imageSrc;
   const replicateKey = useSettingsStore((s) => s.apiKeys.replicate);
   const styles = useSettingsStore((s) => s.styles);
   const usedStyle = styles.find((s) => s.id === galleryImage?.styleId);
@@ -450,18 +453,40 @@ export function Lightbox() {
             }
           }}
         >
-          <section className="pointer-events-none flex min-h-[52dvh] cursor-default items-center justify-center overflow-hidden lg:min-h-0">
+          {/* Gallery images open on their (already loaded) thumbnail, stretched to the
+              original's size; the original loads on top and fades in, so opening never
+              waits on a multi-MB download. Both share one grid cell and size the same. */}
+          <section className="pointer-events-none relative grid min-h-[52dvh] cursor-default grid-cols-1 grid-rows-1 place-items-center overflow-hidden lg:min-h-0">
+            {galleryImage && (
+              <img
+                data-lightbox-image
+                src={sizedPlaceholder(galleryImage.width, galleryImage.height)}
+                alt=""
+                aria-hidden="true"
+                style={{ backgroundImage: `url("${thumbnailSrc}")` }}
+                className={`${lightboxImageClass} pointer-events-auto bg-size-[100%_100%]`}
+              />
+            )}
             <img
-              data-lightbox-image
+              key={imageSrc}
+              {...(galleryImage ? { "data-lightbox-original": "" } : { "data-lightbox-image": "" })}
               src={imageSrc}
-              width={galleryImage?.width}
-              height={galleryImage?.height}
               alt={imageAlt}
+              onLoad={() => setLoadedSrc(imageSrc)}
               onClick={handleImageClick}
-              className={`pointer-events-auto block h-auto max-h-[70dvh] min-h-0 w-auto max-w-full min-w-0 cursor-auto lg:max-h-full ${
-                galleryImage && hasTransparentBackground(galleryImage) ? "bg-transparency-grid" : ""
-              }`}
+              className={`${lightboxImageClass} pointer-events-auto cursor-auto transition-opacity duration-200 ${
+                galleryImage && !originalLoaded ? "opacity-0" : ""
+              } ${galleryImage && hasTransparentBackground(galleryImage) ? "bg-transparency-grid" : ""}`}
             />
+            {galleryImage && !originalLoaded && (
+              <div
+                role="status"
+                className="animate-fade-in-delayed bg-surface-raised/80 text-text-secondary absolute right-3 bottom-3 flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs shadow-lg backdrop-blur"
+              >
+                <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                Loading full resolution
+              </div>
+            )}
           </section>
 
           {galleryImage && (
@@ -732,6 +757,14 @@ function MetadataRow({ content }: { content: string | [string, JSX.Element] }) {
       {content}
     </span>
   );
+}
+
+const lightboxImageClass =
+  "col-start-1 row-start-1 block h-auto max-h-[70dvh] min-h-0 w-auto max-w-full min-w-0 lg:max-h-full";
+
+/** A blank image with the original's natural size, so the thumbnail lays out like it. */
+function sizedPlaceholder(width: number, height: number) {
+  return `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='${width}' height='${height}'/%3E`;
 }
 
 function formatMetric(metric: string, amount: number): string {
