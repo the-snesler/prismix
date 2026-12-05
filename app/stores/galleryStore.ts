@@ -25,7 +25,7 @@ import { useLightboxStore } from "./lightboxStore";
 import { useEmbeddingStatusStore } from "./embeddingStatusStore";
 import { enqueueMissingEmbeddings, refreshEmbeddingCounts } from "~/lib/embeddingQueue";
 import { useSettingsStore } from "./settingsStore";
-import { imageFileExtension } from "~/lib/util";
+import { imageDownloadFilename } from "~/lib/util";
 import { isGalleryFilterActive, type GallerySearchFilter } from "~/lib/gallerySearch";
 
 function maybeKickEmbeddingQueue() {
@@ -627,10 +627,9 @@ export const useGalleryStore = create<GalleryState>()((set, get) => {
       );
 
       selectedItems.forEach((item, index) => {
-        const extension = imageFileExtension(item.originalMimeType);
         const link = document.createElement("a");
         link.href = item.originalUrl;
-        link.download = `${sanitizeFilename(item.modelName)}-${item.createdAt}-${index + 1}.${extension}`;
+        link.download = imageDownloadFilename(item, item.originalMimeType, index + 1);
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -640,12 +639,3 @@ export const useGalleryStore = create<GalleryState>()((set, get) => {
     },
   };
 });
-
-function sanitizeFilename(value: string): string {
-  return (
-    value
-      .replace(/[^a-zA-Z0-9-_]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .toLowerCase() || "image"
-  );
-}

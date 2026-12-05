@@ -157,3 +157,17 @@ describe("search routes", () => {
     expect((await post("by-ids", { ids: "b-sky" })).status).toBe(400);
   });
 });
+
+describe("GET /api/images/:id/original", () => {
+  it("names the file like the download button, while still displaying inline", async () => {
+    await saveImage("named", 1733400000000);
+    const app = createApp(deps);
+    const res = await app.request("/api/images/named/original");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Disposition")).toBe(
+      'inline; filename="debug-1733400000000.png"'
+    );
+    const thumb = await app.request("/api/images/named/thumbnail");
+    expect(thumb.headers.get("Content-Disposition")).toBeNull();
+  });
+});

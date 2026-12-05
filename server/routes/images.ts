@@ -190,7 +190,13 @@ export function imageRoutes(repository: SqliteGalleryRepository) {
     app.on(["GET", "HEAD"], `/:id/${variant}`, async (c) => {
       const file = repository.getImageFile(c.req.param("id"), variant);
       if (!file) return notFound(c, "Image not found");
-      return sendFile(c, file, { "Cache-Control": IMMUTABLE_PRIVATE });
+      const headers: Record<string, string> = { "Cache-Control": IMMUTABLE_PRIVATE };
+      // `inline` keeps the image displaying; the name is what "Save image as" suggests.
+      // The name is a plain ASCII slug, so it needs no escaping or `filename*` form.
+      const downloadName =
+        variant === "original" && repository.getImageDownloadName(c.req.param("id"));
+      if (downloadName) headers["Content-Disposition"] = `inline; filename="${downloadName}"`;
+      return sendFile(c, file, headers);
     });
   }
 

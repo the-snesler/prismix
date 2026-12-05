@@ -1,6 +1,7 @@
 import type { GalleryRepository, ImageBlobVariant } from "~/lib/backend/types";
 import { toImageStatRecord, type ImageStatRecord } from "~/lib/stats";
 import { searchImages, type GallerySearchFilter, type SearchableImage } from "~/lib/gallerySearch";
+import { imageDownloadFilename } from "~/lib/util";
 import type {
   CompletedGalleryItem,
   ImageRecord,
@@ -302,6 +303,19 @@ export class SqliteGalleryRepository implements GalleryRepository {
     return variant === "original"
       ? { path: this.files.resolve(row.original_file), mimeType: row.original_mime }
       : { path: this.files.resolve(row.thumbnail_file), mimeType: row.thumbnail_mime };
+  }
+
+  /** File name the download buttons use for an image's original, or null if it doesn't exist. */
+  getImageDownloadName(id: string): string | null {
+    // Pull out just the model name so the record (and its embedding) isn't parsed.
+    const row = this.db
+      .prepare(
+        "SELECT json_extract(record, '$.modelName') AS model_name, created_at, original_mime FROM images WHERE id = ?"
+      )
+      .get(id) as { model_name: unknown; created_at: number; original_mime: string } | undefined;
+    if (!row) return null;
+    const modelName = typeof row.model_name === "string" ? row.model_name : "";
+    return imageDownloadFilename({ modelName, createdAt: row.created_at }, row.original_mime);
   }
 
   async getImageBlob(id: string, variant: ImageBlobVariant): Promise<Blob | null> {
