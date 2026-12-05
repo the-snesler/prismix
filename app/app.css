@@ -128,6 +128,11 @@ body {
   animation: fade-in 0.2s ease-out;
 }
 
+/* Stays hidden briefly so fast loads never flash it. */
+.animate-fade-in-delayed {
+  animation: fade-in 0.2s ease-out 0.4s both;
+}
+
 .lightbox-transition::view-transition-old(root),
 .lightbox-transition::view-transition-new(root) {
   animation: none;
@@ -142,6 +147,10 @@ body {
   z-index: 2;
   animation-duration: 250ms;
   animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+.lightbox-transition::view-transition-group(lightbox-original) {
+  display: none;
 }
 
 .lightbox-transition::view-transition-old(lightbox-shell),

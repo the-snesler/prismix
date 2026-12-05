@@ -57,7 +57,13 @@ export function transitionLightbox(
   const nameLightbox = () => {
     name(document.querySelector<HTMLElement>("[data-lightbox]"), "lightbox-shell");
     if (hasThumbnail) {
+      // The thumbnail layer animates; the original stacked on top of it is hidden
+      // during the transition so it does not ghost inside the shell snapshot.
       name(document.querySelector<HTMLImageElement>("[data-lightbox-image]"), "lightbox-image");
+      name(
+        document.querySelector<HTMLImageElement>("[data-lightbox-original]"),
+        "lightbox-original"
+      );
     }
   };
 
@@ -71,7 +77,8 @@ export function transitionLightbox(
     namedElements.forEach((element) => element.style.removeProperty("view-transition-name"));
     flushSync(update);
     if (next) {
-      // Hold the gallery snapshot until the original is decoded and sized.
+      // Hold the gallery snapshot until the lightbox image is sized. For gallery
+      // images that is the thumbnail layer, which is already loaded.
       await document
         .querySelector<HTMLImageElement>("[data-lightbox-image]")
         ?.decode()
