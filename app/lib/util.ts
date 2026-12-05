@@ -43,6 +43,31 @@ export function imageFileExtension(mimeType: string): string {
   return IMAGE_EXTENSIONS[mimeType.split(";")[0].trim().toLowerCase()] ?? "png";
 }
 
+/** Lowercase ASCII slug safe for file names (and HTTP headers). Never empty. */
+export function sanitizeFilename(value: string): string {
+  return (
+    value
+      .replace(/[^a-zA-Z0-9-_]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .toLowerCase() || "image"
+  );
+}
+
+/**
+ * File name for a downloaded gallery image, e.g. `nano-banana-1733400000000.png`.
+ * Shared by the download buttons and the server's Content-Disposition header, so
+ * "Save image as" and the download button agree. `suffix` disambiguates bulk downloads.
+ */
+export function imageDownloadFilename(
+  image: { modelName: string; createdAt: number },
+  mimeType: string,
+  suffix?: string | number
+): string {
+  const parts = [sanitizeFilename(image.modelName), String(image.createdAt)];
+  if (suffix !== undefined) parts.push(String(suffix));
+  return `${parts.join("-")}.${imageFileExtension(mimeType)}`;
+}
+
 export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }

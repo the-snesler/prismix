@@ -51,7 +51,7 @@ import { Accordion } from "@base-ui/react/accordion";
 import { logger } from "~/lib/logging";
 import { hasTransparentBackground } from "~/lib/modelOptions";
 import { Tooltip } from "../ui/Tooltip";
-import { formatRelativeDate, formatUsd, imageFileExtension } from "~/lib/util";
+import { formatRelativeDate, formatUsd, imageDownloadFilename } from "~/lib/util";
 
 export function Lightbox() {
   const navigate = useNavigate();
@@ -156,7 +156,7 @@ export function Lightbox() {
 
     const link = document.createElement("a");
     link.href = galleryImage.originalUrl;
-    link.download = `${galleryImage.modelName}-${Date.now()}.${imageFileExtension(galleryImage.originalMimeType)}`;
+    link.download = imageDownloadFilename(galleryImage, galleryImage.originalMimeType);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
