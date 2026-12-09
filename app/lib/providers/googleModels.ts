@@ -1,3 +1,4 @@
+import type { ModelOptionSpecs } from "~/types";
 import type { ImageModelDefinition } from "./modelLibrary";
 
 const STANDARD_ASPECT_RATIOS = [
@@ -13,7 +14,44 @@ const STANDARD_ASPECT_RATIOS = [
   "21:9",
 ];
 
+// https://docs.cloud.google.com/gemini/platform/models/guides/gemini-nano-banana-3
+// The Gemini API rejects `thinkingLevel: "LOW"` for this model; omitting it means MEDIUM.
+// `background: "TRANSPARENT"` returns an RGBA PNG.
+const NANO_BANANA_3_OPTIONS = {
+  thinking: { kind: "enum", values: ["minimal", "medium", "high"] },
+  background: { kind: "enum", values: ["transparent"] },
+} satisfies ModelOptionSpecs;
+
 export const GOOGLE_IMAGE_MODELS = [
+  {
+    id: "gemini-nano-banana-3",
+    provider: "google",
+    name: "Nano Banana 3",
+    icon: "/icons/google.svg",
+    capabilities: {
+      supportsAspectRatios: true,
+      supportedAspectRatios: [...STANDARD_ASPECT_RATIOS, "1:4", "4:1", "1:8", "8:1"],
+      supportsResolution: true,
+      // The API also offers 8K, which `Resolution` doesn't cover yet.
+      resolutions: ["1K", "2K", "4K"],
+      supportsReferenceImages: true,
+      maxReferenceImages: 14,
+      options: NANO_BANANA_3_OPTIONS,
+    },
+    pricing: {
+      currency: "USD",
+      source: {
+        kind: "model-library",
+        url: "https://ai.google.dev/gemini-api/docs/pricing",
+        fetchedAt: Date.UTC(2026, 11, 9),
+      },
+      rules: [
+        { metric: "inputTokens", units: 1_000_000, usd: 1.5 },
+        { metric: "textOutputTokens", units: 1_000_000, usd: 7.5 },
+        { metric: "imageOutputTokens", units: 1_000_000, usd: 30 },
+      ],
+    },
+  },
   {
     id: "gemini-nano-banana-2.1",
     provider: "google",

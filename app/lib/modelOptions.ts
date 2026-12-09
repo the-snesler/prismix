@@ -135,6 +135,15 @@ export const MODEL_OPTION_DEFINITIONS: readonly ModelOptionDefinition[] = [
     valueLabels: { low: "Low", medium: "Medium", high: "High" },
   },
   {
+    id: "thinking",
+    kind: "enum",
+    control: "stepped",
+    label: "Thinking",
+    // Thinking tokens are billed as text output.
+    affectsCost: true,
+    valueLabels: { minimal: "Minimal", medium: "Medium", high: "High" },
+  },
+  {
     id: "outputFormat",
     kind: "enum",
     control: "segmented",

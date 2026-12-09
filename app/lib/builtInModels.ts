@@ -9,6 +9,7 @@ import { REPLICATE_IMAGE_MODELS } from "./providers/replicateModels";
 // intermediate version may still have an older ID stored.
 const PREVIOUS_BUILT_IN_IDS: Record<string, string[]> = {
   "openai/gpt-image-2.6-flare": ["openai/gpt-image-2.5-flare", "openai/gpt-image-2"],
+  "google/gemini-nano-banana-3": ["google/gemini-nano-banana-2.1"],
 };
 
 const IMAGE_MODEL_LIBRARY = [
@@ -18,7 +19,7 @@ const IMAGE_MODEL_LIBRARY = [
 ];
 
 const DEFAULT_IMAGE_MODEL_IDS = [
-  "google/gemini-nano-banana-2.1",
+  "google/gemini-nano-banana-3",
   "replicate/google/nano-banana-pro",
   "openai/gpt-image-2.6-flare",
   "replicate/black-forest-labs/flux-2-flex",
