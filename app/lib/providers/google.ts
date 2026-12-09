@@ -1,4 +1,4 @@
-import { GoogleGenAI, ThinkingLevel, type Model } from "@google/genai";
+import { Background, GoogleGenAI, ThinkingLevel, type Model } from "@google/genai";
 import { distance } from "fastest-levenshtein";
 import type { GenerationParams, GenerationResult } from "~/lib/generation";
 import { getPlatform } from "~/lib/platform";
@@ -16,12 +16,27 @@ import {
 import type { Provider, ResolvedImageModel, SearchResult, TextGenerationArgs } from "./types";
 import { normalizeModelId } from ".";
 
+/**
+ * SDK 3.x defaults the Gemini API to `v1`, which rejects newer fields such as
+ * `imageConfig.background`. Stay on `v1beta`, the default before 3.x.
+ */
+function createClient(apiKey: string) {
+  return new GoogleGenAI({ apiKey, apiVersion: "v1beta" });
+}
+
+/** `thinking` option values (see `NANO_BANANA_3_OPTIONS`) to the API's levels. */
+const THINKING_LEVELS: Record<string, ThinkingLevel> = {
+  minimal: ThinkingLevel.MINIMAL,
+  medium: ThinkingLevel.MEDIUM,
+  high: ThinkingLevel.HIGH,
+};
+
 async function generateImage(
   params: GenerationParams,
   apiKey?: string
 ): Promise<GenerationResult[]> {
   if (!apiKey) throw new Error("No API key for google");
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = createClient(apiKey);
 
   const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [];
 
@@ -38,16 +53,20 @@ async function generateImage(
   }
   parts.push({ text: params.prompt });
 
+  const options = params.modelOptions ?? {};
+  const thinkingLevel =
+    typeof options.thinking === "string" ? THINKING_LEVELS[options.thinking] : undefined;
+  const imageConfig = {
+    ...(params.aspectRatio && { aspectRatio: params.aspectRatio }),
+    ...(params.resolution && { imageSize: params.resolution }),
+    // Transparent output always comes back as PNG.
+    ...(options.background === "transparent" && { background: Background.TRANSPARENT }),
+  };
+
   const config = {
     responseModalities: ["IMAGE"],
-    ...(params.aspectRatio || params.resolution
-      ? {
-          imageConfig: {
-            ...(params.aspectRatio && { aspectRatio: params.aspectRatio }),
-            ...(params.resolution && { imageSize: params.resolution }),
-          },
-        }
-      : {}),
+    ...(thinkingLevel && { thinkingConfig: { thinkingLevel } }),
+    ...(Object.keys(imageConfig).length > 0 && { imageConfig }),
   };
 
   const request = {
@@ -70,10 +89,13 @@ async function generateImage(
 
   for await (const chunk of response) {
     logger.debug("[image-generation] Raw API response", { provider: "google", response: chunk });
-    if (!chunk.candidates?.[0]?.content?.parts) continue;
-    const inlineData = chunk.candidates[0].content.parts[0]?.inlineData;
-    if (inlineData?.data && inlineData?.mimeType) {
-      imageBlob = base64ToBlob(inlineData.data, inlineData.mimeType);
+    // The image isn't always the first part, and thinking models may stream thought images.
+    for (const part of chunk.candidates?.[0]?.content?.parts ?? []) {
+      if (part.thought) continue;
+      const inlineData = part.inlineData;
+      if (inlineData?.data && inlineData?.mimeType) {
+        imageBlob = base64ToBlob(inlineData.data, inlineData.mimeType);
+      }
     }
     if (chunk.modelVersion) modelVersion = chunk.modelVersion;
     if ((chunk as any).usageMetadata) usageMetadata = (chunk as any).usageMetadata;
@@ -115,7 +137,7 @@ async function generateImage(
 async function generateText(args: TextGenerationArgs, apiKey: string): Promise<string> {
   const { systemPrompt, userPrompt, images, prefill } = args;
   const modelId = normalizeModelId(args.modelId, "google");
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = createClient(apiKey);
 
   const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [];
 
@@ -184,7 +206,7 @@ async function testTextModel(apiKey: string, modelId: string): Promise<void> {
 const MAX_LIST_PAGES = 5;
 
 async function listGeminiModels(apiKey: string): Promise<Model[]> {
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = createClient(apiKey);
   const pager = await ai.models.list({ config: { queryBase: true, pageSize: 200 } });
   const models: Model[] = [];
   let pages = 0;

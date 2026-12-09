@@ -21,7 +21,7 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@floating-ui/react": "^0.27.19",
-    "@google/genai": "^1.35.0",
+    "@google/genai": "^3.8.0",
     "@hono/node-server": "^2.1.6",
     "@huggingface/transformers": "^3.8.1",
     "@masonry-grid/react": "^1.1.1",

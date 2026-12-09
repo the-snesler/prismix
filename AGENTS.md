@@ -104,7 +104,7 @@ Besides the browser-only build (Cloudflare, the default), the app can be built f
 
 ### Zustand Stores
 
-1. **`settingsStore`** - Persisted to localStorage (`studio-settings`, current version 28)
+1. **`settingsStore`** - Persisted to localStorage (`studio-settings`, current version 29)
    - `apiKeys`: `{ google, replicate, openai }` — provider API keys
    - `models: StoredModel[]` — built-in + user-added Replicate models (ordered)
    - `textModels: StoredTextModel[]` — list of LLMs; exactly one has `enabled: true`
@@ -203,7 +203,7 @@ Key helpers in `lib/models.ts`:
 
 ### Model Options
 
-Settings that only some models accept (quality, images per call, GPT Image 2.6 `complexity`, SVG/GIF output, transparent background) are **model options**, chosen per model, not shared generation fields. Aspect ratio and resolution stay shared.
+Settings that only some models accept (quality, images per call, GPT Image 2.6 `complexity`, Nano Banana 3 `thinking`, SVG/GIF output, transparent background) are **model options**, chosen per model, not shared generation fields. Aspect ratio and resolution stay shared.
 
 - A model opts in with `capabilities.options[id]`: an enum (`values`) or a range (`min`/`max`/`step`/`default`). This is the only place a model declares options, quality and images per call included; build those two with `qualityOption(values)` / `imagesPerCallOption(max)` from `lib/models.ts` (which also has `getMaxImagesPerRequest`). `quality` and `numberOfImages` have `requestField: true`: `resolveModelSettings`/`toModelSettings` lift them into the task's own `quality`/`numberOfImages` fields, and only the rest goes in `modelOptions`. Saved records keep that shape; `modelOptionsFromSaved` merges them back.
 - `lib/modelOptions.ts` → `MODEL_OPTION_DEFINITIONS` owns the label, control (`stepped` slider with a Default stop, `segmented` buttons, `slider`, `toggle` switch whose on value is the spec's only value), `affectsCost`, `visibleWhen` (e.g. GIF frame controls only show for GIF), and `unavailableReason` (e.g. SVG/GIF need no references, since those go through the edits endpoint).

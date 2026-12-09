@@ -35,6 +35,7 @@ export type ModelOptionId =
   | "quality"
   | "numberOfImages"
   | "complexity"
+  | "thinking"
   | "outputFormat"
   | "background"
   | "gifFrameCount"

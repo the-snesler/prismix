@@ -447,7 +447,7 @@ export const useSettingsStore = create<SettingsState>()(
     }),
     {
       name: "studio-settings",
-      version: 28,
+      version: 29,
       // Server builds keep settings on the server (async; see the hydration gate in
       // routes/home.tsx). Otherwise localStorage, zustand's default.
       storage: createJSONStorage(() =>

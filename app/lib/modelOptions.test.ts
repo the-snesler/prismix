@@ -13,6 +13,7 @@ import {
 } from "./modelOptions";
 
 const flare = BUILT_IN_MODELS.find((m) => m.id === "openai/gpt-image-2.6-flare")!;
+const nanoBanana3 = BUILT_IN_MODELS.find((m) => m.id === "google/gemini-nano-banana-3")!;
 const noRefs = { referenceCount: 0 };
 const withRefs = { referenceCount: 2 };
 
@@ -55,6 +56,20 @@ describe("model options", () => {
         gifFrameDurationMs: 200,
       },
     });
+  });
+
+  it("gives Nano Banana 3 thinking and transparency, sent as provider options", () => {
+    const ids = getModelOptionControls(nanoBanana3, {}, withRefs).map((c) => c.definition.id);
+    expect(ids).toEqual(["thinking", "background"]);
+    expect(
+      resolveModelSettings(nanoBanana3, { thinking: "minimal", background: "transparent" }, noRefs)
+    ).toEqual({
+      quality: null,
+      numberOfImages: 1,
+      modelOptions: { thinking: "minimal", background: "transparent" },
+    });
+    // The API rejects LOW for this model, so it never gets through.
+    expect(resolveModelSettings(nanoBanana3, { thinking: "low" }, noRefs).modelOptions).toEqual({});
   });
 
   it("defaults to no quality and one image per call", () => {
