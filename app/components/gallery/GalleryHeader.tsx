@@ -58,7 +58,7 @@ export function GalleryHeader({
         </div>
       </div>
 
-      <h2 className="text-text-tertiary flex min-w-0 flex-1 items-center gap-2 text-sm font-medium tracking-wide uppercase md:flex-none">
+      <h2 className="text-text-tertiary flex min-w-0 flex-1 items-center gap-2 text-sm font-medium tracking-wide uppercase md:flex-initial">
         {showBackButton && (
           <button
             onClick={handleBack}
@@ -69,7 +69,9 @@ export function GalleryHeader({
           </button>
         )}
         {title ? (
-          <span className="truncate">{title}</span>
+          <span className="truncate" title={title}>
+            {title}
+          </span>
         ) : (
           <span className="truncate">
             <NumberFlow
